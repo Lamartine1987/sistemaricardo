@@ -3,7 +3,8 @@ import { ImplantScrollCanvas } from './ImplantScrollCanvas';
 import { LandingNavbar } from './LandingNavbar';
 import { 
   SiteContentConfig,
-  isCaseFieldVisible
+  isCaseFieldVisible,
+  normalizeSiteContent
 } from '../../types/siteContent';
 import { 
   getStoredSiteContent 
@@ -57,7 +58,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   useEffect(() => {
     const handleImmediateUpdate = (e: any) => {
       if (e.detail) {
-        setLocalContent(e.detail);
+        setLocalContent(normalizeSiteContent(e.detail));
       } else {
         setLocalContent(getStoredSiteContent());
       }
@@ -73,7 +74,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   }, []);
 
   // O conteúdo renderizado é prioritariamente o fornecido pelo App ou o recuperado do cache local
-  const content = siteContent || localContent;
+  const content = normalizeSiteContent(siteContent || localContent);
 
   // Calcular progresso do scroll de 0 a 1 em tempo real
   useEffect(() => {
@@ -122,34 +123,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         onOpenAuthModal={onOpenAuthModal} 
         firebaseUser={firebaseUser}
         onLogout={onLogout}
+        headerContent={content.header}
       />
 
       {/* 📊 HUD Lateral Indicador de Telemetria Cirúrgica */}
-      <div className="fixed right-6 bottom-8 z-30 hidden lg:flex flex-col items-end space-y-2 pointer-events-none">
-        <div className="p-3.5 rounded-2xl bg-white/90 border border-slate-200/90 text-right backdrop-blur-md shadow-lg shadow-slate-200/60">
-          <div className="flex items-center space-x-2 justify-end mb-1">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-500 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-600"></span>
-            </span>
-            <span className="text-[10px] font-mono text-cyan-700 font-bold tracking-wider">
-              TELEMETRIA 3D ATIVA
-            </span>
-          </div>
-          <div className="text-xs font-mono text-slate-800 font-semibold">
-            Profundidade: <span className="text-cyan-700 font-bold">{(scrollProgress * 11.5).toFixed(1)} mm</span>
-          </div>
-          <div className="text-[10px] font-mono text-slate-500">
-            Torque: <span className="text-emerald-600 font-bold">{Math.round(scrollProgress * 45)} N.cm</span>
-          </div>
-          <div className="w-28 h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden border border-slate-200/60">
-            <div 
-              className="h-full bg-gradient-to-r from-cyan-600 to-emerald-500 transition-all duration-75"
-              style={{ width: `${Math.round(scrollProgress * 100)}%` }}
-            />
+      {content.hero.showTelemetryHud !== false && (
+        <div className="fixed right-6 bottom-8 z-30 hidden lg:flex flex-col items-end space-y-2 pointer-events-none">
+          <div className="p-3.5 rounded-2xl bg-white/90 border border-slate-200/90 text-right backdrop-blur-md shadow-lg shadow-slate-200/60">
+            <div className="flex items-center space-x-2 justify-end mb-1">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-500 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-600"></span>
+              </span>
+              <span className="text-[10px] font-mono text-cyan-700 font-bold tracking-wider">
+                {content.hero.telemetryTitle || 'TELEMETRIA 3D ATIVA'}
+              </span>
+            </div>
+            <div className="text-xs font-mono text-slate-800 font-semibold">
+              {content.hero.telemetryDepthLabel || 'Profundidade'}: <span className="text-cyan-700 font-bold">{(scrollProgress * 11.5).toFixed(1)} mm</span>
+            </div>
+            <div className="text-[10px] font-mono text-slate-500">
+              {content.hero.telemetryTorqueLabel || 'Torque'}: <span className="text-emerald-600 font-bold">{Math.round(scrollProgress * 45)} N.cm</span>
+            </div>
+            <div className="w-28 h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden border border-slate-200/60">
+              <div 
+                className="h-full bg-gradient-to-r from-cyan-600 to-emerald-500 transition-all duration-75"
+                style={{ width: `${Math.round(scrollProgress * 100)}%` }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 📜 CONTEÚDO NARRATIVO SCROLLYTELLING (Posicionado sobre o 3D) */}
       <div className="relative z-10">
@@ -159,23 +163,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="max-w-2xl space-y-6 backdrop-blur-md sm:backdrop-blur-none bg-white/80 sm:bg-transparent p-5 sm:p-0 rounded-3xl border border-white/90 sm:border-transparent shadow-xs sm:shadow-none">
             
             {/* Badge */}
-            <div className="inline-flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-[10px] sm:text-xs font-semibold shadow-xs max-w-full backdrop-blur-xs">
-              <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-cyan-600" />
-              <span className="truncate">PLANEJAMENTO CIRÚRGICO ODONTOLÓGICO 3D</span>
-            </div>
+            {content.hero.badge && content.hero.badge.trim() && (
+              <div className="inline-flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-[10px] sm:text-xs font-semibold shadow-xs max-w-full backdrop-blur-xs">
+                <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-cyan-600" />
+                <span className="truncate">{content.hero.badge}</span>
+              </div>
+            )}
 
             {/* Headline */}
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-tight break-words">
-              A Nova Dimensão da <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-700 via-blue-600 to-indigo-800">
-                Implantodontia Digital.
-              </span>
+              {content.hero.headlinePrefix}
+              {content.hero.headlinePrefix && content.hero.headlineHighlight && <br />}
+              {content.hero.headlineHighlight && (
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-700 via-blue-600 to-indigo-800">
+                  {content.hero.headlineHighlight}
+                </span>
+              )}
             </h1>
 
             {/* Subtítulo */}
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-normal">
-              Desenvolvido pelo <strong className="text-slate-900 font-semibold">{content.about.name}</strong> para cirurgiões-dentistas de alta performance. Envie o escaneamento oral do paciente, receba o projeto 3D milimétrico, inspecione no navegador e libere as guias cirúrgicas instantaneamente.
-            </p>
+            {content.hero.subtitle && content.hero.subtitle.trim() && (
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-normal whitespace-pre-line">
+                {content.hero.subtitle}
+              </p>
+            )}
 
             {/* Botões CTA */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
@@ -183,24 +194,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={firebaseUser ? onEnterApp : onOpenAuthModal}
                 className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-sm transition-all shadow-sm hover:shadow-md flex items-center justify-center space-x-2 active:scale-[0.98] cursor-pointer"
               >
-                <span>{firebaseUser ? 'Painel / Sistema' : 'Acessar Plataforma'}</span>
+                <span>
+                  {firebaseUser
+                    ? (content.hero.primaryCtaLoggedIn || 'Painel / Sistema')
+                    : (content.hero.primaryCtaLoggedOut || 'Acessar Plataforma')}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <a
-                href="#casos-clinicos"
-                className="px-5 py-3.5 rounded-2xl bg-white/90 hover:bg-white border border-slate-200 hover:border-cyan-300 text-slate-700 hover:text-cyan-700 text-xs font-semibold shadow-xs transition-colors flex items-center justify-center space-x-2 backdrop-blur-xs cursor-pointer"
-              >
-                <Eye className="w-4 h-4 text-cyan-600" />
-                <span>Ver Casos Clínicos</span>
-              </a>
+              {content.hero.secondaryCtaText && content.hero.secondaryCtaText.trim() && (
+                <a
+                  href="#casos-clinicos"
+                  className="px-5 py-3.5 rounded-2xl bg-white/90 hover:bg-white border border-slate-200 hover:border-cyan-300 text-slate-700 hover:text-cyan-700 text-xs font-semibold shadow-xs transition-colors flex items-center justify-center space-x-2 backdrop-blur-xs cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 text-cyan-600" />
+                  <span>{content.hero.secondaryCtaText}</span>
+                </a>
+              )}
             </div>
 
             {/* Dica de Scroll */}
-            <div className="pt-8 flex items-center space-x-3 text-xs font-medium text-slate-500 animate-bounce">
-              <ChevronDown className="w-4 h-4 text-cyan-600" />
-              <span>Role a página para explorar casos, serviços e a telemetria 3D</span>
-            </div>
+            {content.hero.scrollHintText && content.hero.scrollHintText.trim() && (
+              <div className="pt-8 flex items-center space-x-3 text-xs font-medium text-slate-500 animate-bounce">
+                <ChevronDown className="w-4 h-4 text-cyan-600" />
+                <span>{content.hero.scrollHintText}</span>
+              </div>
+            )}
 
           </div>
         </section>
@@ -208,16 +227,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 🔬 SEÇÃO 2: CASOS CLÍNICOS (Alimentado dinamicamente) */}
         <section id="casos-clinicos" className="min-h-screen flex flex-col justify-center px-4 sm:px-8 max-w-7xl mx-auto py-24 scroll-mt-20">
           <div className="space-y-4 mb-10 max-w-2xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
-              <Stethoscope className="w-3.5 h-3.5 text-cyan-600" />
-              <span>EXPERIÊNCIA & CASOS REAIS</span>
-            </div>
+            {content.sections.cases.badge && content.sections.cases.badge.trim() && (
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
+                <Stethoscope className="w-3.5 h-3.5 text-cyan-600" />
+                <span>{content.sections.cases.badge}</span>
+              </div>
+            )}
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Casos Clínicos de Alta Complexidade
+              {content.sections.cases.title}
             </h2>
-            <p className="text-sm text-slate-500">
-              Da tomografia Cone Beam tridimensional à execução cirúrgica guiada com precisão sub-milimétrica.
-            </p>
+            {content.sections.cases.subtitle && content.sections.cases.subtitle.trim() && (
+              <p className="text-sm text-slate-500">
+                {content.sections.cases.subtitle}
+              </p>
+            )}
           </div>
 
           {/* Vitrine dos 3 Casos Principais */}
@@ -327,7 +350,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                       <div className="pt-2 flex items-center justify-between text-xs text-cyan-700">
                         <span className="font-bold flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
-                          <span>Ver estudo completo</span>
+                          <span>{content.sections.cases.cardActionText || 'Ver estudo completo'}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                         {showPdf && (
@@ -349,7 +372,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={() => onOpenCasesArchive?.()}
               className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-extrabold text-xs sm:text-sm transition-all shadow-sm hover:shadow-md flex items-center justify-center space-x-2 sm:space-x-3 cursor-pointer group active:scale-[0.98] text-center"
             >
-              <span>Explorar Acervo de Casos ({content.cases.filter(c => c.active).length} Estudos)</span>
+              <span>{content.sections.cases.ctaText || 'Explorar Acervo de Casos'} ({content.cases.filter(c => c.active).length} Estudos)</span>
               <ArrowRight className="w-4 h-4 flex-shrink-0 group-hover:translate-x-1.5 transition-transform" />
             </button>
           </div>
@@ -358,16 +381,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 🛠️ SEÇÃO 3: SERVIÇOS (Alimentado dinamicamente) */}
         <section id="servicos" className="min-h-screen flex flex-col justify-center px-4 sm:px-8 max-w-7xl mx-auto py-24 scroll-mt-20">
           <div className="space-y-4 mb-10 max-w-2xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
-              <Layers className="w-3.5 h-3.5 text-cyan-600" />
-              <span>SOLUÇÕES COMPLETAS CAD/CAM</span>
-            </div>
+            {content.sections.services.badge && content.sections.services.badge.trim() && (
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
+                <Layers className="w-3.5 h-3.5 text-cyan-600" />
+                <span>{content.sections.services.badge}</span>
+              </div>
+            )}
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Serviços Odontológicos Digitais
+              {content.sections.services.title}
             </h2>
-            <p className="text-sm text-slate-500">
-              Fluxo cirúrgico digital integrado: você envia os exames do paciente e o Dr. Ricardo entrega o projeto validado pronto para fresagem.
-            </p>
+            {content.sections.services.subtitle && content.sections.services.subtitle.trim() && (
+              <p className="text-sm text-slate-500">
+                {content.sections.services.subtitle}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -401,16 +428,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 🎓 SEÇÃO 4: CURSOS (Alimentado dinamicamente) */}
         <section id="cursos" className="min-h-screen flex flex-col justify-center px-4 sm:px-8 max-w-7xl mx-auto py-24 scroll-mt-20">
           <div className="space-y-4 mb-10 max-w-2xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
-              <GraduationCap className="w-3.5 h-3.5 text-cyan-600" />
-              <span>FORMAÇÃO & MENTORIA</span>
-            </div>
+            {content.sections.courses.badge && content.sections.courses.badge.trim() && (
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
+                <GraduationCap className="w-3.5 h-3.5 text-cyan-600" />
+                <span>{content.sections.courses.badge}</span>
+              </div>
+            )}
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Cursos e Capacitações com {content.about.name}
+              {content.sections.courses.title}
             </h2>
-            <p className="text-sm text-slate-500">
-              Aprenda a metodologia clínica comprovada para dominar a cirurgia guiada e transformar a previsibilidade dos seus procedimentos.
-            </p>
+            {content.sections.courses.subtitle && content.sections.courses.subtitle.trim() && (
+              <p className="text-sm text-slate-500">
+                {content.sections.courses.subtitle}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -458,16 +489,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 💬 SEÇÃO 5: DEPOIMENTOS (Alimentado dinamicamente) */}
         <section id="depoimentos" className="min-h-screen flex flex-col justify-center px-4 sm:px-8 max-w-7xl mx-auto py-24 scroll-mt-20">
           <div className="space-y-4 mb-10 max-w-2xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
-              <Quote className="w-3.5 h-3.5 text-cyan-600" />
-              <span>AVALIAÇÕES & PARCEIROS</span>
-            </div>
+            {content.sections.testimonials.badge && content.sections.testimonials.badge.trim() && (
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-50/90 border border-cyan-200 text-cyan-800 text-xs font-semibold shadow-xs">
+                <Quote className="w-3.5 h-3.5 text-cyan-600" />
+                <span>{content.sections.testimonials.badge}</span>
+              </div>
+            )}
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              O Que Dizem os Cirurgiões-Dentistas
+              {content.sections.testimonials.title}
             </h2>
-            <p className="text-sm text-slate-500">
-              Profissionais que elevaram o padrão cirúrgico de seus consultórios com o suporte do {content.about.name}.
-            </p>
+            {content.sections.testimonials.subtitle && content.sections.testimonials.subtitle.trim() && (
+              <p className="text-sm text-slate-500">
+                {content.sections.testimonials.subtitle}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -585,7 +620,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={firebaseUser ? onEnterApp : onOpenAuthModal}
                 className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs sm:text-sm transition-all shadow-sm hover:shadow-md flex items-center justify-center space-x-2 active:scale-[0.98] cursor-pointer text-center"
               >
-                <span>{firebaseUser ? 'Acessar Painel do Sistema' : 'Acessar Plataforma & Enviar Caso'}</span>
+                <span>
+                  {firebaseUser
+                    ? (content.about.primaryCtaLoggedIn || 'Acessar Painel do Sistema')
+                    : (content.about.primaryCtaLoggedOut || 'Acessar Plataforma & Enviar Caso')}
+                </span>
                 <ArrowRight className="w-4 h-4 flex-shrink-0" />
               </button>
 
@@ -596,14 +635,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="w-full sm:w-auto px-5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors flex items-center justify-center space-x-2 text-center cursor-pointer"
               >
                 <Phone className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>WhatsApp com Dr. Ricardo</span>
+                <span>{content.about.whatsappCtaText || 'WhatsApp com Dr. Ricardo'}</span>
               </a>
             </div>
 
-            <div className="flex items-center justify-center space-x-4 text-[11px] text-slate-500 text-center font-medium">
-              <span>{content.about.name} • {content.about.cro}</span>
-              <span>•</span>
-              <span className="text-cyan-700 font-semibold">Implant Precision 3D</span>
+            <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 text-center font-medium">
+              <span>{content.about.name}{content.about.cro ? ` • ${content.about.cro}` : ''}</span>
+              {content.about.footerBrandText && content.about.footerBrandText.trim() && (
+                <>
+                  <span>•</span>
+                  <span className="text-cyan-700 font-semibold">{content.about.footerBrandText}</span>
+                </>
+              )}
             </div>
 
           </div>
@@ -615,16 +658,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="max-w-7xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
             <div className="flex items-center space-x-3">
               <div className="w-7 h-7 rounded-lg overflow-hidden border border-cyan-200 bg-[#0c3960] flex items-center justify-center flex-shrink-0">
-                <img src="/logo-square.png" alt="Logo" className="w-full h-full object-cover" />
+                <img
+                  src={content.footer.logoUrl || content.header.logoUrl || '/logo-square.png'}
+                  alt={content.footer.brandName || 'Logo'}
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div>
-                <span className="font-bold text-slate-900">Implant Precision 3D</span>
-                <span className="hidden sm:inline mx-2">•</span>
-                <span className="hidden sm:inline">Planejamento & Cirurgia Guiada de Alta Precisão</span>
+                {content.footer.brandName && (
+                  <span className="font-bold text-slate-900">{content.footer.brandName}</span>
+                )}
+                {content.footer.brandName && content.footer.tagline && (
+                  <span className="hidden sm:inline mx-2">•</span>
+                )}
+                {content.footer.tagline && (
+                  <span className="hidden sm:inline">{content.footer.tagline}</span>
+                )}
               </div>
             </div>
-            <div>
-              <span>Por {content.about.name} • Todos os direitos reservados</span>
+            <div className="text-center sm:text-right space-y-0.5">
+              {content.footer.copyrightText && (
+                <div>{content.footer.copyrightText}</div>
+              )}
+              {content.footer.extraInfo && content.footer.extraInfo.trim() && (
+                <div className="text-[11px] text-slate-400">{content.footer.extraInfo}</div>
+              )}
             </div>
           </div>
         </footer>

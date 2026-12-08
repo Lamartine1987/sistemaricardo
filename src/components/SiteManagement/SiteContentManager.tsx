@@ -6,8 +6,13 @@ import {
   ServiceItem, 
   CourseItem, 
   TestimonialItem, 
+  HeaderContent,
+  HeroContent,
+  SectionHeaderContent,
+  FooterContent,
   SiteContentConfig,
-  DEFAULT_SITE_CONTENT
+  DEFAULT_SITE_CONTENT,
+  normalizeSiteContent
 } from '../../types/siteContent';
 import { 
   getStoredSiteContent, 
@@ -38,7 +43,11 @@ import {
   Image as ImageIcon,
   CloudUpload,
   Loader2,
-  AlertTriangle
+  AlertTriangle,
+  Sparkles,
+  LayoutTemplate,
+  PanelBottom,
+  Activity
 } from 'lucide-react';
 
 interface SiteContentManagerProps {
@@ -58,8 +67,8 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
   initialEditingCaseId,
   onClearInitialEditingCase
 }) => {
-  const [content, setContent] = useState<SiteContentConfig>(() => siteContent || getStoredSiteContent());
-  const [activeSubTab, setActiveSubTab] = useState<'CASES' | 'SERVICES' | 'COURSES' | 'TESTIMONIALS' | 'ABOUT'>('CASES');
+  const [content, setContent] = useState<SiteContentConfig>(() => normalizeSiteContent(siteContent || getStoredSiteContent()));
+  const [activeSubTab, setActiveSubTab] = useState<'HERO' | 'CASES' | 'SERVICES' | 'COURSES' | 'TESTIMONIALS' | 'ABOUT' | 'FOOTER'>('HERO');
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingCase, setIsSavingCase] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -70,7 +79,7 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
   // Sincronizar se prop externo for fornecido pelo App
   useEffect(() => {
     if (siteContent) {
-      setContent(siteContent);
+      setContent(normalizeSiteContent(siteContent));
     }
   }, [siteContent]);
 
@@ -212,10 +221,65 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
     applyContentChange(updated);
   };
 
+  // Atualização instantânea dos campos do Cabeçalho / Navbar
+  const handleHeaderChange = (patch: Partial<HeaderContent>) => {
+    const updated: SiteContentConfig = {
+      ...content,
+      header: {
+        ...content.header,
+        ...patch
+      }
+    };
+    applyContentChange(updated);
+  };
+
+  // Atualização instantânea dos campos da Capa / Hero
+  const handleHeroChange = (patch: Partial<HeroContent>) => {
+    const updated: SiteContentConfig = {
+      ...content,
+      hero: {
+        ...content.hero,
+        ...patch
+      }
+    };
+    applyContentChange(updated);
+  };
+
+  // Atualização instantânea dos cabeçalhos das seções intermediárias
+  const handleSectionHeaderChange = (
+    sectionKey: keyof SiteContentConfig['sections'],
+    patch: Partial<SectionHeaderContent>
+  ) => {
+    const updated: SiteContentConfig = {
+      ...content,
+      sections: {
+        ...content.sections,
+        [sectionKey]: {
+          ...content.sections[sectionKey],
+          ...patch
+        }
+      }
+    };
+    applyContentChange(updated);
+  };
+
+  // Atualização instantânea dos campos do Rodapé
+  const handleFooterChange = (patch: Partial<FooterContent>) => {
+    const updated: SiteContentConfig = {
+      ...content,
+      footer: {
+        ...content.footer,
+        ...patch
+      }
+    };
+    applyContentChange(updated);
+  };
+
   // Upload genérico de imagem (envia ao Firebase Storage com fallback adaptativo)
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>, 
-    onSuccess: (url: string) => void
+    onSuccess: (url: string) => void,
+    storageFolder = 'site/cases'
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -227,13 +291,97 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
 
     try {
       setIsUploadingImage(true);
-      const url = await uploadSiteImageToStorage(file, 'site/cases');
+      const url = await uploadSiteImageToStorage(file, storageFolder);
       onSuccess(url);
     } catch {
       alert('Erro ao processar imagem.');
     } finally {
       setIsUploadingImage(false);
+      e.target.value = '';
     }
+  };
+
+  // Bloco reutilizável para editar o cabeçalho (badge, título, subtítulo) de cada seção da página inicial
+  const renderSectionHeaderEditor = (
+    sectionKey: keyof SiteContentConfig['sections'],
+    label: string,
+    includeCasesExtraFields = false
+  ) => {
+    const sectionData = content.sections[sectionKey];
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 shadow-xs">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 flex items-center space-x-2">
+              <Edit3 className="w-3.5 h-3.5 text-cyan-600" />
+              <span>Cabeçalho da Seção &ldquo;{label}&rdquo; na Página Inicial</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Personalize o selo superior, o título e a descrição de abertura exibidos acima dos itens desta seção.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-700">Badge / Selo Superior</label>
+            <input
+              type="text"
+              value={sectionData.badge}
+              onChange={(e) => handleSectionHeaderChange(sectionKey, { badge: e.target.value })}
+              placeholder="Deixe vazio para ocultar o selo"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-700">Título Principal da Seção</label>
+            <input
+              type="text"
+              value={sectionData.title}
+              onChange={(e) => handleSectionHeaderChange(sectionKey, { title: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 font-semibold focus:outline-none focus:bg-white focus:border-cyan-500"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-[11px] font-semibold text-slate-700">Subtítulo / Descrição da Seção</label>
+          <textarea
+            rows={2}
+            value={sectionData.subtitle}
+            onChange={(e) => handleSectionHeaderChange(sectionKey, { subtitle: e.target.value })}
+            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500 leading-relaxed"
+          />
+        </div>
+
+        {includeCasesExtraFields && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-700">Texto do Link em cada Card</label>
+              <input
+                type="text"
+                value={sectionData.cardActionText || ''}
+                onChange={(e) => handleSectionHeaderChange(sectionKey, { cardActionText: e.target.value })}
+                placeholder="Ver estudo completo"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-700">Texto do Botão do Acervo Completo</label>
+              <input
+                type="text"
+                value={sectionData.ctaText || ''}
+                onChange={(e) => handleSectionHeaderChange(sectionKey, { ctaText: e.target.value })}
+                placeholder="Explorar Acervo de Casos"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -330,8 +478,20 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
         </div>
       )}
 
-      {/* Sub-Abas dos 5 Menus - Carousel horizontal fluido para mobile sem quebras de linha */}
+      {/* Sub-Abas das 7 Seções da Página Inicial - Carousel horizontal fluido para mobile sem quebras de linha */}
       <div className="flex items-center gap-1.5 sm:gap-2 border-b border-slate-200 pb-2.5 overflow-x-auto no-scrollbar scroll-smooth flex-nowrap w-full max-w-full py-0.5">
+        <button
+          onClick={() => setActiveSubTab('HERO')}
+          className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            activeSubTab === 'HERO'
+              ? 'bg-cyan-50 border border-cyan-200 text-cyan-800 font-bold shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>1. Topo &amp; Capa</span>
+        </button>
+
         <button
           onClick={() => setActiveSubTab('CASES')}
           className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
@@ -341,7 +501,7 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
           }`}
         >
           <Stethoscope className="w-4 h-4 shrink-0" />
-          <span>1. Casos Clínicos ({content.cases.length})</span>
+          <span>2. Casos Clínicos ({content.cases.length})</span>
         </button>
 
         <button
@@ -353,7 +513,7 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
           }`}
         >
           <Layers className="w-4 h-4 shrink-0" />
-          <span>2. Serviços ({content.services.length})</span>
+          <span>3. Serviços ({content.services.length})</span>
         </button>
 
         <button
@@ -365,7 +525,7 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
           }`}
         >
           <GraduationCap className="w-4 h-4 shrink-0" />
-          <span>3. Cursos & Mentorias ({content.courses.length})</span>
+          <span>4. Cursos &amp; Mentorias ({content.courses.length})</span>
         </button>
 
         <button
@@ -377,7 +537,7 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
           }`}
         >
           <MessageSquare className="w-4 h-4 shrink-0" />
-          <span>4. Depoimentos ({content.testimonials.length})</span>
+          <span>5. Depoimentos ({content.testimonials.length})</span>
         </button>
 
         <button
@@ -389,15 +549,399 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
           }`}
         >
           <User className="w-4 h-4 shrink-0" />
-          <span>5. Sobre Dr. Ricardo</span>
+          <span>6. Sobre Dr. Ricardo</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('FOOTER')}
+          className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            activeSubTab === 'FOOTER'
+              ? 'bg-cyan-50 border border-cyan-200 text-cyan-800 font-bold shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <PanelBottom className="w-4 h-4 shrink-0" />
+          <span>7. Rodapé</span>
         </button>
       </div>
 
       {/* ========================================================================= */}
-      {/* 1. ABA DE CASOS CLÍNICOS */}
+      {/* 1. ABA DE TOPO & CAPA (HERO + CABEÇALHO + TELEMETRIA 3D) */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'HERO' && (
+        <div className="space-y-6 max-w-5xl">
+
+          {/* BLOCO A: SEÇÃO PRINCIPAL / CAPA (HERO) */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="border-b border-slate-100 pb-4">
+              <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+                <Sparkles className="w-5 h-5 text-cyan-600" />
+                <span>Seção Principal / Capa (Hero)</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Edite os textos de destaque da primeira tela que os visitantes visualizam ao abrir o site.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Selo Superior (Badge)</label>
+                <input
+                  type="text"
+                  value={content.hero.badge}
+                  onChange={(e) => handleHeroChange({ badge: e.target.value })}
+                  placeholder="Ex: PLANEJAMENTO CIRÚRGICO ODONTOLÓGICO 3D (deixe vazio para ocultar)"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Título Principal — Linha 1</label>
+                  <input
+                    type="text"
+                    value={content.hero.headlinePrefix}
+                    onChange={(e) => handleHeroChange({ headlinePrefix: e.target.value })}
+                    placeholder="Ex: A Nova Dimensão da"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Título Principal — Destaque Colorido</label>
+                  <input
+                    type="text"
+                    value={content.hero.headlineHighlight}
+                    onChange={(e) => handleHeroChange({ headlineHighlight: e.target.value })}
+                    placeholder="Ex: Implantodontia Digital."
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-cyan-700 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Texto Descritivo / Subtítulo da Capa</label>
+                <textarea
+                  rows={3}
+                  value={content.hero.subtitle}
+                  onChange={(e) => handleHeroChange({ subtitle: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500 leading-relaxed"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Botão Principal (Visitante)</label>
+                  <input
+                    type="text"
+                    value={content.hero.primaryCtaLoggedOut}
+                    onChange={(e) => handleHeroChange({ primaryCtaLoggedOut: e.target.value })}
+                    placeholder="Acessar Plataforma"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Botão Principal (Usuário Logado)</label>
+                  <input
+                    type="text"
+                    value={content.hero.primaryCtaLoggedIn}
+                    onChange={(e) => handleHeroChange({ primaryCtaLoggedIn: e.target.value })}
+                    placeholder="Painel / Sistema"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Botão Secundário (Âncora)</label>
+                  <input
+                    type="text"
+                    value={content.hero.secondaryCtaText}
+                    onChange={(e) => handleHeroChange({ secondaryCtaText: e.target.value })}
+                    placeholder="Ver Casos Clínicos (vazio oculta)"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Texto da Dica de Rolagem (Scroll)</label>
+                <input
+                  type="text"
+                  value={content.hero.scrollHintText}
+                  onChange={(e) => handleHeroChange({ scrollHintText: e.target.value })}
+                  placeholder="Role a página para explorar casos, serviços e a telemetria 3D (deixe vazio para ocultar)"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* BLOCO B: CABEÇALHO & MENU SUPERIOR (NAVBAR) */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="border-b border-slate-100 pb-4">
+              <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+                <LayoutTemplate className="w-5 h-5 text-cyan-600" />
+                <span>Cabeçalho &amp; Barra de Navegação Superior</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Personalize a logo, nome da marca, links do menu e o botão de acesso exibidos no topo da página inicial.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Logo do Cabeçalho */}
+              <div className="flex flex-col items-center text-center space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#0c3960] border-2 border-cyan-500 shadow-sm flex items-center justify-center">
+                  <img
+                    src={content.header.logoUrl || '/logo-square.png'}
+                    alt="Logo do Cabeçalho"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-slate-700">Logo do Cabeçalho</span>
+                <label className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-cyan-500 text-xs font-semibold text-slate-700 hover:text-cyan-700 cursor-pointer shadow-xs transition-all flex items-center space-x-1.5">
+                  {isUploadingImage ? (
+                    <Loader2 className="w-3.5 h-3.5 text-cyan-600 animate-spin" />
+                  ) : (
+                    <UploadCloud className="w-3.5 h-3.5 text-cyan-600" />
+                  )}
+                  <span>{isUploadingImage ? 'Enviando...' : 'Trocar Logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleImageUpload(e, (url) => handleHeaderChange({ logoUrl: url }), 'site/branding')}
+                  />
+                </label>
+                {content.header.logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => handleHeaderChange({ logoUrl: '' })}
+                    className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Restaurar logo padrão
+                  </button>
+                )}
+              </div>
+
+              {/* Identidade da Marca */}
+              <div className="md:col-span-2 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700">Marca — Parte 1</label>
+                    <input
+                      type="text"
+                      value={content.header.brandMain}
+                      onChange={(e) => handleHeaderChange({ brandMain: e.target.value })}
+                      placeholder="Implant"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-cyan-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700">Marca — Destaque Azul</label>
+                    <input
+                      type="text"
+                      value={content.header.brandAccent}
+                      onChange={(e) => handleHeaderChange({ brandAccent: e.target.value })}
+                      placeholder="Precision"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-cyan-700 focus:outline-none focus:bg-white focus:border-cyan-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700">Selo ao Lado (Badge)</label>
+                    <input
+                      type="text"
+                      value={content.header.brandBadge}
+                      onChange={(e) => handleHeaderChange({ brandBadge: e.target.value })}
+                      placeholder="3D OS"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Subtítulo abaixo do Nome da Marca</label>
+                  <input
+                    type="text"
+                    value={content.header.brandSubtitle}
+                    onChange={(e) => handleHeaderChange({ brandSubtitle: e.target.value })}
+                    placeholder="Por Dr. Ricardo Campos"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700">Botão do Menu (Visitante — Desktop / Mobile)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={content.header.ctaLoggedOutText}
+                        onChange={(e) => handleHeaderChange({ ctaLoggedOutText: e.target.value })}
+                        placeholder="Acessar Plataforma"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                      />
+                      <input
+                        type="text"
+                        value={content.header.ctaLoggedOutMobileText}
+                        onChange={(e) => handleHeaderChange({ ctaLoggedOutMobileText: e.target.value })}
+                        placeholder="Entrar"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700">Botão do Menu (Logado — Desktop / Mobile)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={content.header.ctaLoggedInText}
+                        onChange={(e) => handleHeaderChange({ ctaLoggedInText: e.target.value })}
+                        placeholder="Painel / Sistema"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                      />
+                      <input
+                        type="text"
+                        value={content.header.ctaLoggedInMobileText}
+                        onChange={(e) => handleHeaderChange({ ctaLoggedInMobileText: e.target.value })}
+                        placeholder="Painel"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Links de Navegação */}
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div>
+                <h3 className="text-xs font-bold text-slate-800">Rótulos dos Links de Navegação</h3>
+                <p className="text-[11px] text-slate-500">Deixe um campo em branco caso queira ocultar aquele link do menu superior.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-600 uppercase">Link 1 (Casos)</label>
+                  <input
+                    type="text"
+                    value={content.header.navCasesLabel}
+                    onChange={(e) => handleHeaderChange({ navCasesLabel: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-600 uppercase">Link 2 (Serviços)</label>
+                  <input
+                    type="text"
+                    value={content.header.navServicesLabel}
+                    onChange={(e) => handleHeaderChange({ navServicesLabel: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-600 uppercase">Link 3 (Cursos)</label>
+                  <input
+                    type="text"
+                    value={content.header.navCoursesLabel}
+                    onChange={(e) => handleHeaderChange({ navCoursesLabel: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-600 uppercase">Link 4 (Depoimentos)</label>
+                  <input
+                    type="text"
+                    value={content.header.navTestimonialsLabel}
+                    onChange={(e) => handleHeaderChange({ navTestimonialsLabel: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-600 uppercase">Link 5 (Sobre)</label>
+                  <input
+                    type="text"
+                    value={content.header.navAboutLabel}
+                    onChange={(e) => handleHeaderChange({ navAboutLabel: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BLOCO C: INDICADOR FLUTUANTE DE TELEMETRIA 3D */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 space-y-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+                  <Activity className="w-5 h-5 text-cyan-600" />
+                  <span>Indicador Flutuante de Telemetria 3D</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Controla o cartão de telemetria exibido no canto inferior direito no desktop enquanto o usuário rola a página.
+                </p>
+              </div>
+
+              <label className="inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer flex-shrink-0">
+                <input
+                  type="checkbox"
+                  checked={content.hero.showTelemetryHud !== false}
+                  onChange={(e) => handleHeroChange({ showTelemetryHud: e.target.checked })}
+                  className="w-4 h-4 rounded text-cyan-700 focus:ring-cyan-500 cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-slate-700">
+                  {content.hero.showTelemetryHud !== false ? 'Visível no Site' : 'Oculto no Site'}
+                </span>
+              </label>
+            </div>
+
+            {content.hero.showTelemetryHud !== false && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Título do Indicador</label>
+                  <input
+                    type="text"
+                    value={content.hero.telemetryTitle}
+                    onChange={(e) => handleHeroChange({ telemetryTitle: e.target.value })}
+                    placeholder="TELEMETRIA 3D ATIVA"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Rótulo da Métrica 1</label>
+                  <input
+                    type="text"
+                    value={content.hero.telemetryDepthLabel}
+                    onChange={(e) => handleHeroChange({ telemetryDepthLabel: e.target.value })}
+                    placeholder="Profundidade"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Rótulo da Métrica 2</label>
+                  <input
+                    type="text"
+                    value={content.hero.telemetryTorqueLabel}
+                    onChange={(e) => handleHeroChange({ telemetryTorqueLabel: e.target.value })}
+                    placeholder="Torque"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 2. ABA DE CASOS CLÍNICOS */}
       {/* ========================================================================= */}
       {activeSubTab === 'CASES' && (
         <div className="space-y-6">
+          {renderSectionHeaderEditor('cases', 'Casos Clínicos', true)}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
             <p className="text-xs text-slate-500 font-medium max-w-2xl leading-relaxed">
               Gerencie os casos clínicos demonstrativos que aparecem na vitrine do site. Você pode cadastrar fotos antes/depois, tomografia, métricas e descrição da técnica cirúrgica.
@@ -612,10 +1156,11 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* 2. ABA DE SERVIÇOS */}
+      {/* 3. ABA DE SERVIÇOS */}
       {/* ========================================================================= */}
       {activeSubTab === 'SERVICES' && (
         <div className="space-y-6">
+          {renderSectionHeaderEditor('services', 'Serviços')}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
             <p className="text-xs text-slate-500 font-medium max-w-2xl leading-relaxed">
               Apresente as soluções digitais que você oferece aos cirurgiões-dentistas clientes.
@@ -707,10 +1252,11 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* 3. ABA DE CURSOS */}
+      {/* 4. ABA DE CURSOS */}
       {/* ========================================================================= */}
       {activeSubTab === 'COURSES' && (
         <div className="space-y-6">
+          {renderSectionHeaderEditor('courses', 'Cursos & Mentorias')}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
             <p className="text-xs text-slate-500 font-medium max-w-2xl leading-relaxed">
               Gerencie suas turmas de capacitação, cursos presenciais, híbridos e mentorias cirúrgicas individuais.
@@ -812,10 +1358,11 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* 4. ABA DE DEPOIMENTOS */}
+      {/* 5. ABA DE DEPOIMENTOS */}
       {/* ========================================================================= */}
       {activeSubTab === 'TESTIMONIALS' && (
         <div className="space-y-6">
+          {renderSectionHeaderEditor('testimonials', 'Depoimentos')}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
             <p className="text-xs text-slate-500 font-medium max-w-2xl leading-relaxed">
               Avaliações reais de colegas cirurgiões-dentistas que validam a qualidade técnica e agilidade do seu trabalho.
@@ -1121,6 +1668,191 @@ export const SiteContentManager: React.FC<SiteContentManagerProps> = ({
             </div>
           </div>
 
+          {/* Botões de Ação e Assinatura do Card */}
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <h3 className="text-xs font-bold text-slate-800">Botões de Ação e Linha Final do Card</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Botão Principal (Visitante)</label>
+                <input
+                  type="text"
+                  value={content.about.primaryCtaLoggedOut || ''}
+                  onChange={(e) => handleAboutChange({ primaryCtaLoggedOut: e.target.value })}
+                  placeholder="Acessar Plataforma & Enviar Caso"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Botão Principal (Usuário Logado)</label>
+                <input
+                  type="text"
+                  value={content.about.primaryCtaLoggedIn || ''}
+                  onChange={(e) => handleAboutChange({ primaryCtaLoggedIn: e.target.value })}
+                  placeholder="Acessar Painel do Sistema"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Texto do Botão de WhatsApp</label>
+                <input
+                  type="text"
+                  value={content.about.whatsappCtaText || ''}
+                  onChange={(e) => handleAboutChange({ whatsappCtaText: e.target.value })}
+                  placeholder="WhatsApp com Dr. Ricardo"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Nome da Marca na Assinatura do Card</label>
+                <input
+                  type="text"
+                  value={content.about.footerBrandText || ''}
+                  onChange={(e) => handleAboutChange({ footerBrandText: e.target.value })}
+                  placeholder="Implant Precision 3D"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 7. ABA DE RODAPÉ */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'FOOTER' && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 space-y-6 shadow-xs max-w-4xl">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+              <PanelBottom className="w-5 h-5 text-cyan-600" />
+              <span>Rodapé Institucional da Página Inicial</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Edite a logo, nome da marca, slogan, direitos autorais e informações extras exibidas no final do site.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Logo do Rodapé */}
+            <div className="flex flex-col items-center text-center space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#0c3960] border-2 border-cyan-500 shadow-sm flex items-center justify-center">
+                <img
+                  src={content.footer.logoUrl || content.header.logoUrl || '/logo-square.png'}
+                  alt="Logo do Rodapé"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div>
+                <span className="text-[11px] font-semibold text-slate-700 block">Logo do Rodapé</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">
+                  Se não enviar, usa a logo do cabeçalho
+                </span>
+              </div>
+              <label className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-cyan-500 text-xs font-semibold text-slate-700 hover:text-cyan-700 cursor-pointer shadow-xs transition-all flex items-center space-x-1.5">
+                {isUploadingImage ? (
+                  <Loader2 className="w-3.5 h-3.5 text-cyan-600 animate-spin" />
+                ) : (
+                  <UploadCloud className="w-3.5 h-3.5 text-cyan-600" />
+                )}
+                <span>{isUploadingImage ? 'Enviando...' : 'Trocar Logo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleImageUpload(e, (url) => handleFooterChange({ logoUrl: url }), 'site/branding')}
+                />
+              </label>
+              {content.footer.logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => handleFooterChange({ logoUrl: '' })}
+                  className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                >
+                  Usar logo do cabeçalho / padrão
+                </button>
+              )}
+            </div>
+
+            {/* Textos do Rodapé */}
+            <div className="md:col-span-2 space-y-4">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Nome da Marca no Rodapé</label>
+                <input
+                  type="text"
+                  value={content.footer.brandName}
+                  onChange={(e) => handleFooterChange({ brandName: e.target.value })}
+                  placeholder="Implant Precision 3D"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Slogan / Descrição Curta</label>
+                <input
+                  type="text"
+                  value={content.footer.tagline}
+                  onChange={(e) => handleFooterChange({ tagline: e.target.value })}
+                  placeholder="Planejamento & Cirurgia Guiada de Alta Precisão"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Texto de Direitos Autorais</label>
+                <input
+                  type="text"
+                  value={content.footer.copyrightText}
+                  onChange={(e) => handleFooterChange({ copyrightText: e.target.value })}
+                  placeholder="Por Dr. Ricardo Campos • Todos os direitos reservados"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-700">Informação Extra Opcional (Ex: Endereço, E-mail, Instagram, CRO)</label>
+                <input
+                  type="text"
+                  value={content.footer.extraInfo || ''}
+                  onChange={(e) => handleFooterChange({ extraInfo: e.target.value })}
+                  placeholder="Opcional — deixe em branco para não exibir"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Prévia em Tempo Real do Rodapé */}
+          <div className="pt-4 border-t border-slate-100 space-y-2">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Prévia do Rodapé</span>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-7 h-7 rounded-lg overflow-hidden border border-cyan-200 bg-[#0c3960] flex items-center justify-center flex-shrink-0">
+                  <img
+                    src={content.footer.logoUrl || content.header.logoUrl || '/logo-square.png'}
+                    alt="Prévia Logo"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div>
+                  {content.footer.brandName && (
+                    <span className="font-bold text-slate-900">{content.footer.brandName}</span>
+                  )}
+                  {content.footer.brandName && content.footer.tagline && <span className="mx-2">•</span>}
+                  {content.footer.tagline && <span>{content.footer.tagline}</span>}
+                </div>
+              </div>
+              <div className="text-center sm:text-right space-y-0.5">
+                {content.footer.copyrightText && <div>{content.footer.copyrightText}</div>}
+                {content.footer.extraInfo && content.footer.extraInfo.trim() && (
+                  <div className="text-[11px] text-slate-400">{content.footer.extraInfo}</div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

@@ -10,7 +10,7 @@ import {
 import { db, isFirebaseConfigured } from './config';
 import { DentalCase, Dentist, AdminUser } from '../../types';
 import { AppNotification, WhatsAppConfig } from '../../types/notifications';
-import { SiteContentConfig } from '../../types/siteContent';
+import { SiteContentConfig, normalizeSiteContent } from '../../types/siteContent';
 
 // Coleções no Firestore
 const CASES_COLLECTION = 'cases';
@@ -394,9 +394,9 @@ export const subscribeToSiteContent = (callback: (content: SiteContentConfig) =>
     doc(db, SETTINGS_COLLECTION, SITE_CONTENT_DOC),
     (snapshot) => {
       if (snapshot.exists()) {
-        const data = snapshot.data() as SiteContentConfig;
+        const data = snapshot.data() as Partial<SiteContentConfig>;
         if (data) {
-          callback(data);
+          callback(normalizeSiteContent(data));
         }
       }
     },

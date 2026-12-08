@@ -117,6 +117,61 @@ export interface TestimonialItem {
   order: number;
 }
 
+export interface HeaderContent {
+  logoUrl?: string;
+  brandMain: string;
+  brandAccent: string;
+  brandBadge: string;
+  brandSubtitle: string;
+  navCasesLabel: string;
+  navServicesLabel: string;
+  navCoursesLabel: string;
+  navTestimonialsLabel: string;
+  navAboutLabel: string;
+  ctaLoggedOutText: string;
+  ctaLoggedOutMobileText: string;
+  ctaLoggedInText: string;
+  ctaLoggedInMobileText: string;
+}
+
+export interface HeroContent {
+  badge: string;
+  headlinePrefix: string;
+  headlineHighlight: string;
+  subtitle: string;
+  primaryCtaLoggedOut: string;
+  primaryCtaLoggedIn: string;
+  secondaryCtaText: string;
+  scrollHintText: string;
+  showTelemetryHud: boolean;
+  telemetryTitle: string;
+  telemetryDepthLabel: string;
+  telemetryTorqueLabel: string;
+}
+
+export interface SectionHeaderContent {
+  badge: string;
+  title: string;
+  subtitle: string;
+  ctaText?: string;
+  cardActionText?: string;
+}
+
+export interface LandingSectionsContent {
+  cases: SectionHeaderContent;
+  services: SectionHeaderContent;
+  courses: SectionHeaderContent;
+  testimonials: SectionHeaderContent;
+}
+
+export interface FooterContent {
+  logoUrl?: string;
+  brandName: string;
+  tagline: string;
+  copyrightText: string;
+  extraInfo?: string;
+}
+
 export interface AboutDoctorContent {
   badge: string;
   name: string;
@@ -132,19 +187,81 @@ export interface AboutDoctorContent {
   stat3Label: string;
   whatsappNumber: string;
   whatsappMessage: string;
+  primaryCtaLoggedOut?: string;
+  primaryCtaLoggedIn?: string;
+  whatsappCtaText?: string;
+  footerBrandText?: string;
 }
 
 export interface SiteContentConfig {
+  header: HeaderContent;
+  hero: HeroContent;
+  sections: LandingSectionsContent;
   cases: ClinicalCaseItem[];
   services: ServiceItem[];
   courses: CourseItem[];
   testimonials: TestimonialItem[];
   about: AboutDoctorContent;
+  footer: FooterContent;
   updatedAt?: number;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   updatedAt: 1704067200000,
+  header: {
+    logoUrl: '',
+    brandMain: 'Implant',
+    brandAccent: 'Precision',
+    brandBadge: '3D OS',
+    brandSubtitle: 'Por Dr. Ricardo Campos',
+    navCasesLabel: 'Casos Clínicos',
+    navServicesLabel: 'Serviços',
+    navCoursesLabel: 'Cursos',
+    navTestimonialsLabel: 'Depoimentos',
+    navAboutLabel: 'Sobre Dr. Ricardo',
+    ctaLoggedOutText: 'Acessar Plataforma',
+    ctaLoggedOutMobileText: 'Entrar',
+    ctaLoggedInText: 'Painel / Sistema',
+    ctaLoggedInMobileText: 'Painel'
+  },
+  hero: {
+    badge: 'PLANEJAMENTO CIRÚRGICO ODONTOLÓGICO 3D',
+    headlinePrefix: 'A Nova Dimensão da',
+    headlineHighlight: 'Implantodontia Digital.',
+    subtitle: 'Desenvolvido pelo Dr. Ricardo Campos para cirurgiões-dentistas de alta performance. Envie o escaneamento oral do paciente, receba o projeto 3D milimétrico, inspecione no navegador e libere as guias cirúrgicas instantaneamente.',
+    primaryCtaLoggedOut: 'Acessar Plataforma',
+    primaryCtaLoggedIn: 'Painel / Sistema',
+    secondaryCtaText: 'Ver Casos Clínicos',
+    scrollHintText: 'Role a página para explorar casos, serviços e a telemetria 3D',
+    showTelemetryHud: true,
+    telemetryTitle: 'TELEMETRIA 3D ATIVA',
+    telemetryDepthLabel: 'Profundidade',
+    telemetryTorqueLabel: 'Torque'
+  },
+  sections: {
+    cases: {
+      badge: 'EXPERIÊNCIA & CASOS REAIS',
+      title: 'Casos Clínicos de Alta Complexidade',
+      subtitle: 'Da tomografia Cone Beam tridimensional à execução cirúrgica guiada com precisão sub-milimétrica.',
+      ctaText: 'Explorar Acervo de Casos',
+      cardActionText: 'Ver estudo completo'
+    },
+    services: {
+      badge: 'SOLUÇÕES COMPLETAS CAD/CAM',
+      title: 'Serviços Odontológicos Digitais',
+      subtitle: 'Fluxo cirúrgico digital integrado: você envia os exames do paciente e o Dr. Ricardo entrega o projeto validado pronto para fresagem.'
+    },
+    courses: {
+      badge: 'FORMAÇÃO & MENTORIA',
+      title: 'Cursos e Capacitações com Dr. Ricardo Campos',
+      subtitle: 'Aprenda a metodologia clínica comprovada para dominar a cirurgia guiada e transformar a previsibilidade dos seus procedimentos.'
+    },
+    testimonials: {
+      badge: 'AVALIAÇÕES & PARCEIROS',
+      title: 'O Que Dizem os Cirurgiões-Dentistas',
+      subtitle: 'Profissionais que elevaram o padrão cirúrgico de seus consultórios com o suporte do Dr. Ricardo Campos.'
+    }
+  },
   cases: [
     {
       id: 'case-01',
@@ -362,6 +479,62 @@ Abordagem Tecnológica e Segurança Cirúrgica:
     stat3Value: 'Zero',
     stat3Label: 'Intercorrências',
     whatsappNumber: '81999694866',
-    whatsappMessage: 'Olá Dr. Ricardo! Acessei o site e gostaria de falar com você.'
+    whatsappMessage: 'Olá Dr. Ricardo! Acessei o site e gostaria de falar com você.',
+    primaryCtaLoggedOut: 'Acessar Plataforma & Enviar Caso',
+    primaryCtaLoggedIn: 'Acessar Painel do Sistema',
+    whatsappCtaText: 'WhatsApp com Dr. Ricardo',
+    footerBrandText: 'Implant Precision 3D'
+  },
+
+  footer: {
+    logoUrl: '',
+    brandName: 'Implant Precision 3D',
+    tagline: 'Planejamento & Cirurgia Guiada de Alta Precisão',
+    copyrightText: 'Por Dr. Ricardo Campos • Todos os direitos reservados',
+    extraInfo: ''
   }
 };
+
+/**
+ * Mescla qualquer objeto salvo (Firestore ou localStorage) com os valores padrão,
+ * garantindo retrocompatibilidade caso novas seções sejam adicionadas ao CMS.
+ */
+export function normalizeSiteContent(raw?: Partial<SiteContentConfig> | null): SiteContentConfig {
+  if (!raw || typeof raw !== 'object') {
+    return DEFAULT_SITE_CONTENT;
+  }
+
+  return {
+    header: raw.header
+      ? { ...DEFAULT_SITE_CONTENT.header, ...raw.header }
+      : DEFAULT_SITE_CONTENT.header,
+    hero: raw.hero
+      ? { ...DEFAULT_SITE_CONTENT.hero, ...raw.hero }
+      : DEFAULT_SITE_CONTENT.hero,
+    sections: {
+      cases: raw.sections?.cases
+        ? { ...DEFAULT_SITE_CONTENT.sections.cases, ...raw.sections.cases }
+        : DEFAULT_SITE_CONTENT.sections.cases,
+      services: raw.sections?.services
+        ? { ...DEFAULT_SITE_CONTENT.sections.services, ...raw.sections.services }
+        : DEFAULT_SITE_CONTENT.sections.services,
+      courses: raw.sections?.courses
+        ? { ...DEFAULT_SITE_CONTENT.sections.courses, ...raw.sections.courses }
+        : DEFAULT_SITE_CONTENT.sections.courses,
+      testimonials: raw.sections?.testimonials
+        ? { ...DEFAULT_SITE_CONTENT.sections.testimonials, ...raw.sections.testimonials }
+        : DEFAULT_SITE_CONTENT.sections.testimonials
+    },
+    cases: Array.isArray(raw.cases) ? raw.cases : DEFAULT_SITE_CONTENT.cases,
+    services: Array.isArray(raw.services) ? raw.services : DEFAULT_SITE_CONTENT.services,
+    courses: Array.isArray(raw.courses) ? raw.courses : DEFAULT_SITE_CONTENT.courses,
+    testimonials: Array.isArray(raw.testimonials) ? raw.testimonials : DEFAULT_SITE_CONTENT.testimonials,
+    about: raw.about
+      ? { ...DEFAULT_SITE_CONTENT.about, ...raw.about }
+      : DEFAULT_SITE_CONTENT.about,
+    footer: raw.footer
+      ? { ...DEFAULT_SITE_CONTENT.footer, ...raw.footer }
+      : DEFAULT_SITE_CONTENT.footer,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : DEFAULT_SITE_CONTENT.updatedAt
+  };
+}

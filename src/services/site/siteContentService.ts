@@ -1,4 +1,4 @@
-import { SiteContentConfig, DEFAULT_SITE_CONTENT } from '../../types/siteContent';
+import { SiteContentConfig, DEFAULT_SITE_CONTENT, normalizeSiteContent } from '../../types/siteContent';
 import { saveSiteContentToFirestore, subscribeToSiteContent } from '../firebase/firestore';
 
 const SITE_CONTENT_STORAGE_KEY = 'implantprecision_site_content';
@@ -12,14 +12,7 @@ export const getStoredSiteContent = (): SiteContentConfig => {
 
   try {
     const parsed = JSON.parse(saved);
-    return {
-      cases: Array.isArray(parsed.cases) ? parsed.cases : DEFAULT_SITE_CONTENT.cases,
-      services: Array.isArray(parsed.services) ? parsed.services : DEFAULT_SITE_CONTENT.services,
-      courses: Array.isArray(parsed.courses) ? parsed.courses : DEFAULT_SITE_CONTENT.courses,
-      testimonials: Array.isArray(parsed.testimonials) ? parsed.testimonials : DEFAULT_SITE_CONTENT.testimonials,
-      about: parsed.about ? { ...DEFAULT_SITE_CONTENT.about, ...parsed.about } : DEFAULT_SITE_CONTENT.about,
-      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : DEFAULT_SITE_CONTENT.updatedAt
-    };
+    return normalizeSiteContent(parsed);
   } catch (e) {
     return DEFAULT_SITE_CONTENT;
   }

@@ -48,7 +48,7 @@ import {
 } from './services/firebase/firestore';
 import { subscribeToAuth, logoutFirebase, updateCurrentUserProfile } from './services/firebase/auth';
 import { SiteContentManager } from './components/SiteManagement/SiteContentManager';
-import { SiteContentConfig } from './types/siteContent';
+import { SiteContentConfig, normalizeSiteContent } from './types/siteContent';
 import { getStoredSiteContent, saveStoredSiteContent } from './services/site/siteContentService';
 import { 
   FolderKanban, 
@@ -151,7 +151,7 @@ export function App() {
   useEffect(() => {
     const handleImmediateSiteUpdate = (e: any) => {
       if (e.detail) {
-        setSiteContent(e.detail);
+        setSiteContent(normalizeSiteContent(e.detail));
       }
     };
     window.addEventListener('implantprecision_site_updated', handleImmediateSiteUpdate);
@@ -160,9 +160,10 @@ export function App() {
     const unsubFirestoreSite = subscribeToSiteContent((remoteContent) => {
       if (!remoteContent) return;
 
-      setSiteContent(remoteContent);
+      const normalized = normalizeSiteContent(remoteContent);
+      setSiteContent(normalized);
       try {
-        localStorage.setItem('implantprecision_site_content', JSON.stringify(remoteContent));
+        localStorage.setItem('implantprecision_site_content', JSON.stringify(normalized));
       } catch (err) {
         console.warn('ℹ️ [SiteContent] Limite do localStorage atingido, mantendo em memória:', err);
       }

@@ -1,28 +1,35 @@
 import React, { useState } from 'react';
-import { Box, ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
+import { HeaderContent, DEFAULT_SITE_CONTENT } from '../../types/siteContent';
 
 interface LandingNavbarProps {
   onEnterApp: () => void;
   onOpenAuthModal: () => void;
   firebaseUser?: { email?: string | null; displayName?: string | null } | null;
   onLogout?: () => void;
+  headerContent?: HeaderContent;
 }
 
 export const LandingNavbar: React.FC<LandingNavbarProps> = ({
   onEnterApp,
   onOpenAuthModal,
   firebaseUser,
-  onLogout
+  onLogout,
+  headerContent
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const header = headerContent
+    ? { ...DEFAULT_SITE_CONTENT.header, ...headerContent }
+    : DEFAULT_SITE_CONTENT.header;
+
   const navLinks = [
-    { label: 'Casos Clínicos', href: '#casos-clinicos' },
-    { label: 'Serviços', href: '#servicos' },
-    { label: 'Cursos', href: '#cursos' },
-    { label: 'Depoimentos', href: '#depoimentos' },
-    { label: 'Sobre Dr. Ricardo', href: '#sobre' },
-  ];
+    { label: header.navCasesLabel, href: '#casos-clinicos' },
+    { label: header.navServicesLabel, href: '#servicos' },
+    { label: header.navCoursesLabel, href: '#cursos' },
+    { label: header.navTestimonialsLabel, href: '#depoimentos' },
+    { label: header.navAboutLabel, href: '#sobre' },
+  ].filter((link) => link.label && link.label.trim().length > 0);
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault();
@@ -44,23 +51,30 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
         >
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl overflow-hidden border border-cyan-200 shadow-2xs group-hover:scale-105 transition-transform bg-[#0c3960] flex items-center justify-center flex-shrink-0">
             <img 
-              src="/logo-square.png" 
-              alt="Logo Implant Precision" 
+              src={header.logoUrl || '/logo-square.png'} 
+              alt={`Logo ${header.brandMain} ${header.brandAccent}`.trim()} 
               className="w-full h-full object-cover" 
             />
           </div>
           <div>
             <div className="flex items-center space-x-1.5 sm:space-x-2">
               <span className="text-sm sm:text-base font-bold tracking-tight text-slate-900 flex items-center">
-                Implant <span className="text-cyan-600 ml-1">Precision</span>
+                {header.brandMain}
+                {header.brandAccent && (
+                  <span className="text-cyan-600 ml-1">{header.brandAccent}</span>
+                )}
               </span>
-              <span className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-700 border border-cyan-200 uppercase tracking-wider font-bold">
-                3D OS
-              </span>
+              {header.brandBadge && header.brandBadge.trim() && (
+                <span className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-700 border border-cyan-200 uppercase tracking-wider font-bold">
+                  {header.brandBadge}
+                </span>
+              )}
             </div>
-            <p className="text-[10px] text-slate-500 font-medium hidden md:block">
-              Por Dr. Ricardo Campos
-            </p>
+            {header.brandSubtitle && header.brandSubtitle.trim() && (
+              <p className="text-[10px] text-slate-500 font-medium hidden md:block">
+                {header.brandSubtitle}
+              </p>
+            )}
           </div>
         </div>
 
@@ -106,8 +120,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
                 onClick={onEnterApp}
                 className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs transition-all shadow-xs hover:shadow-md flex items-center space-x-1 sm:space-x-1.5 active:scale-[0.98] cursor-pointer flex-shrink-0"
               >
-                <span className="hidden sm:inline">Painel / Sistema</span>
-                <span className="sm:hidden">Painel</span>
+                <span className="hidden sm:inline">{header.ctaLoggedInText || 'Painel / Sistema'}</span>
+                <span className="sm:hidden">{header.ctaLoggedInMobileText || 'Painel'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -116,8 +130,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({
               onClick={onOpenAuthModal}
               className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs transition-all shadow-xs hover:shadow-md flex items-center space-x-1 sm:space-x-1.5 active:scale-[0.98] cursor-pointer flex-shrink-0"
             >
-              <span className="hidden sm:inline">Acessar Plataforma</span>
-              <span className="sm:hidden">Entrar</span>
+              <span className="hidden sm:inline">{header.ctaLoggedOutText || 'Acessar Plataforma'}</span>
+              <span className="sm:hidden">{header.ctaLoggedOutMobileText || 'Entrar'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
