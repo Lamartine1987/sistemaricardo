@@ -15,7 +15,11 @@ import {
   Loader2,
   Box,
   Archive,
-  Layers
+  Layers,
+  Image as ImageIcon,
+  Video,
+  Camera,
+  Play
 } from 'lucide-react';
 
 interface AttachedFile {
@@ -30,6 +34,28 @@ interface AttachedFile {
   sliceCount?: number;
   folderName?: string;
 }
+
+interface AttachedMedia {
+  id: string;
+  name: string;
+  sizeStr: string;
+  totalBytes: number;
+  kind: 'PHOTO' | 'VIDEO';
+  file: File;
+  previewUrl: string;
+}
+
+const MAX_PHOTO_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB
+
+const detectMediaKind = (file: File): 'PHOTO' | 'VIDEO' | null => {
+  if (file.type.startsWith('image/')) return 'PHOTO';
+  if (file.type.startsWith('video/')) return 'VIDEO';
+  const lower = file.name.toLowerCase();
+  if (/\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/i.test(lower)) return 'PHOTO';
+  if (/\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(lower)) return 'VIDEO';
+  return null;
+};
 
 interface NewCaseModalProps {
   isOpen: boolean;
@@ -82,7 +108,10 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
 
   // Estados de Upload de Arquivos
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [attachedMedia, setAttachedMedia] = useState<AttachedMedia[]>([]);
+  const [mediaWarning, setMediaWarning] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
+  const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState('');
   const [uploadPercent, setUploadPercent] = useState<number>(0);
@@ -90,6 +119,20 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const attachedMediaRef = useRef<AttachedMedia[]>([]);
+
+  useEffect(() => {
+    attachedMediaRef.current = attachedMedia;
+  }, [attachedMedia]);
+
+  useEffect(() => {
+    return () => {
+      attachedMediaRef.current.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+    };
+  }, []);
 
   useEffect(() => {
     if (userType === 'CLIENT' && currentDentistId) {
@@ -190,6 +233,55 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
 
   const handleChangeCategory = (id: string, category: AttachedFile['category']) => {
     setAttachedFiles(prev => prev.map(f => f.id === id ? { ...f, category } : f));
+  };
+
+  const handleAddMedia = (files: FileList | File[]) => {
+    const fileArray = Array.from(files);
+    if (fileArray.length === 0) return;
+
+    const validItems: AttachedMedia[] = [];
+    const skippedMessages: string[] = [];
+
+    for (const file of fileArray) {
+      const kind = detectMediaKind(file);
+      if (!kind) {
+        skippedMessages.push(`"${file.name}" não é uma foto ou vídeo suportado.`);
+        continue;
+      }
+
+      if (kind === 'PHOTO' && file.size > MAX_PHOTO_BYTES) {
+        skippedMessages.push(`"${file.name}" excede o limite de 25 MB para fotos.`);
+        continue;
+      }
+
+      if (kind === 'VIDEO' && file.size > MAX_VIDEO_BYTES) {
+        skippedMessages.push(`"${file.name}" excede o limite de 150 MB para vídeos.`);
+        continue;
+      }
+
+      validItems.push({
+        id: `media-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        name: file.name,
+        sizeStr: formatFileSize(file.size),
+        totalBytes: file.size,
+        kind,
+        file,
+        previewUrl: URL.createObjectURL(file)
+      });
+    }
+
+    if (validItems.length > 0) {
+      setAttachedMedia(prev => [...prev, ...validItems]);
+    }
+    setMediaWarning(skippedMessages.length > 0 ? skippedMessages.join(' ') : '');
+  };
+
+  const handleRemoveMedia = (id: string) => {
+    setAttachedMedia(prev => {
+      const target = prev.find(m => m.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter(m => m.id !== id);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -312,8 +404,8 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
             });
           }
         }
-      } else {
-        // Fallback padrão se nenhum arquivo foi selecionado no teste
+      } else if (attachedMedia.length === 0) {
+        // Fallback padrão se nenhum arquivo ou mídia foi selecionado no teste
         uploadedCaseFiles.push({
           id: `file-scan-${Date.now()}`,
           name: 'Escaneamento_Intraoral_Pre_Op.stl',
@@ -323,6 +415,44 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
           downloadUrl: '#',
           isLocked: false
         });
+      }
+
+      // Upload de fotos e vídeos clínicos anexados pelo dentista
+      if (attachedMedia.length > 0) {
+        for (let i = 0; i < attachedMedia.length; i++) {
+          const media = attachedMedia[i];
+          const labelTipo = media.kind === 'PHOTO' ? 'foto' : 'vídeo';
+          setUploadPercent(0);
+          setUploadStatusText(`Enviando ${labelTipo} ${i + 1} de ${attachedMedia.length}: ${media.name}...`);
+
+          const uploadRes = await uploadCaseFileToStorage(
+            media.file,
+            caseCode,
+            (percent, bytesTransferred, totalBytes) => {
+              setUploadPercent(percent);
+              const mbTransferred = (bytesTransferred / (1024 * 1024)).toFixed(1);
+              const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
+              setUploadStatusText(
+                `Enviando ${media.name}: ${Math.round(percent)}% (${mbTransferred} MB / ${mbTotal} MB)`
+              );
+            }
+          );
+
+          await storeFileInCache(
+            [media.id, media.name, uploadRes.downloadUrl, `${caseCode}_${media.name}`],
+            media.file
+          );
+
+          uploadedCaseFiles.push({
+            id: media.id,
+            name: media.name,
+            type: media.kind === 'PHOTO' ? 'CLINICAL_PHOTO' : 'CLINICAL_VIDEO',
+            size: uploadRes.size,
+            uploadedAt: new Date().toISOString(),
+            downloadUrl: uploadRes.downloadUrl,
+            isLocked: false
+          });
+        }
       }
 
       setUploadPercent(100);
@@ -365,6 +495,9 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
       setPatientIdentifier('');
       setNotes('');
       setAttachedFiles([]);
+      attachedMedia.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+      setAttachedMedia([]);
+      setMediaWarning('');
       onClose();
     } catch (error) {
       console.error('Erro ao submeter caso:', error);
@@ -400,6 +533,39 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
         className="hidden"
         onChange={e => {
           if (e.target.files) handleAddFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={mediaInputRef}
+        type="file"
+        multiple
+        accept="image/*,video/*"
+        className="hidden"
+        onChange={e => {
+          if (e.target.files) handleAddMedia(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={photoInputRef}
+        type="file"
+        multiple
+        accept="image/*"
+        className="hidden"
+        onChange={e => {
+          if (e.target.files) handleAddMedia(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        multiple
+        accept="video/*"
+        className="hidden"
+        onChange={e => {
+          if (e.target.files) handleAddMedia(e.target.files);
           e.target.value = '';
         }}
       />
@@ -677,6 +843,148 @@ export const NewCaseModal: React.FC<NewCaseModalProps> = ({
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Upload de Fotos e Vídeos Clínicos (Opcional) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5 gap-2">
+              <div className="flex items-center space-x-2">
+                <label className="text-xs font-semibold text-slate-700 block font-sans">
+                  Fotos e Vídeos Clínicos do Paciente
+                </label>
+                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                  Opcional
+                </span>
+              </div>
+              {attachedMedia.length > 0 && (
+                <span className="text-[11px] font-sans font-semibold text-emerald-700">
+                  {attachedMedia.length} {attachedMedia.length === 1 ? 'mídia anexada' : 'mídias anexadas'}
+                </span>
+              )}
+            </div>
+
+            <div
+              onClick={() => mediaInputRef.current?.click()}
+              onDragOver={e => {
+                e.preventDefault();
+                setIsDraggingMedia(true);
+              }}
+              onDragLeave={() => setIsDraggingMedia(false)}
+              onDrop={e => {
+                e.preventDefault();
+                setIsDraggingMedia(false);
+                if (e.dataTransfer.files) handleAddMedia(e.dataTransfer.files);
+              }}
+              className={`border-2 border-dashed rounded-2xl p-5 text-center transition-all cursor-pointer group ${
+                isDraggingMedia
+                  ? 'border-emerald-500 bg-emerald-50 scale-[0.99] shadow-sm'
+                  : 'border-slate-300 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/30'
+              }`}
+            >
+              <div className="flex items-center justify-center space-x-2 mb-2">
+                <Camera className={`w-7 h-7 transition-transform group-hover:scale-110 ${
+                  isDraggingMedia ? 'text-emerald-600 animate-bounce' : 'text-emerald-600/80'
+                }`} />
+                <Video className={`w-7 h-7 transition-transform group-hover:scale-110 ${
+                  isDraggingMedia ? 'text-indigo-600 animate-bounce' : 'text-indigo-600/80'
+                }`} />
+              </div>
+              <p className="text-xs text-slate-700 font-medium">
+                Arraste fotos ou vídeos clínicos ou <span className="text-emerald-700 underline font-semibold">procure no dispositivo</span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1 font-sans">
+                Fotos intraorais, do sorriso, radiografias ou vídeos curtos (JPG, PNG, WEBP até 25 MB • MP4, MOV, WEBM até 150 MB)
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2" onClick={e => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs text-emerald-700 font-medium shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Selecionar Fotos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => videoInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs text-indigo-700 font-medium shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  <span>Selecionar Vídeos</span>
+                </button>
+              </div>
+            </div>
+
+            {mediaWarning && (
+              <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start space-x-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>{mediaWarning}</span>
+              </div>
+            )}
+
+            {/* Grade de Pré-visualização de Fotos e Vídeos */}
+            {attachedMedia.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-64 overflow-y-auto custom-scrollbar p-0.5">
+                {attachedMedia.map((mediaItem) => (
+                  <div
+                    key={mediaItem.id}
+                    className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs group flex flex-col"
+                  >
+                    <div className="relative h-24 bg-slate-900 flex items-center justify-center overflow-hidden">
+                      {mediaItem.kind === 'PHOTO' ? (
+                        <img
+                          src={mediaItem.previewUrl}
+                          alt={mediaItem.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <>
+                          <video
+                            src={mediaItem.previewUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover opacity-85"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/25 pointer-events-none">
+                            <span className="w-8 h-8 rounded-full bg-white/90 text-indigo-700 flex items-center justify-center shadow-sm">
+                              <Play className="w-4 h-4 fill-current ml-0.5" />
+                            </span>
+                          </div>
+                        </>
+                      )}
+
+                      <span className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-xs ${
+                        mediaItem.kind === 'PHOTO'
+                          ? 'bg-emerald-600/90 text-white'
+                          : 'bg-indigo-600/90 text-white'
+                      }`}>
+                        {mediaItem.kind === 'PHOTO' ? 'Foto' : 'Vídeo'}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMedia(mediaItem.id)}
+                        className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-slate-900/75 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                        title="Remover mídia"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <div className="px-2 py-1.5 bg-slate-50/80 border-t border-slate-100">
+                      <p className="text-[11px] font-semibold text-slate-800 truncate" title={mediaItem.name}>
+                        {mediaItem.name}
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono">
+                        {mediaItem.sizeStr}
+                      </p>
                     </div>
                   </div>
                 ))}

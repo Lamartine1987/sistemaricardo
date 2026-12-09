@@ -30,8 +30,26 @@ import {
   Archive,
   Video,
   MessageCircle,
-  Play
+  Play,
+  Image as ImageIcon,
+  Camera,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
+
+const isClinicalPhotoFile = (file: CaseFile): boolean => {
+  if (file.type === 'CLINICAL_PHOTO') return true;
+  const lower = file.name.toLowerCase();
+  return /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/i.test(lower);
+};
+
+const isClinicalVideoFile = (file: CaseFile): boolean => {
+  if (file.type === 'CLINICAL_VIDEO') return true;
+  if (file.type === 'PLANNING_VIDEO') return false;
+  const lower = file.name.toLowerCase();
+  return /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(lower);
+};
 
 interface CaseDetailsModalProps {
   isOpen: boolean;
@@ -87,6 +105,61 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [isDeliverPlanningOpen, setIsDeliverPlanningOpen] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
+  const [resolvedMediaUrls, setResolvedMediaUrls] = useState<Record<string, string>>({});
+  const [lightboxPhotoIndex, setLightboxPhotoIndex] = useState<number | null>(null);
+
+  // Resolver URLs de fotos e vídeos clínicos do paciente (cache local como fallback seguro)
+  useEffect(() => {
+    const createdObjUrls: string[] = [];
+    let isMounted = true;
+
+    const resolveClinicalMedia = async () => {
+      if (!caseItem?.files?.length) {
+        if (isMounted) setResolvedMediaUrls({});
+        return;
+      }
+
+      const mediaFiles = caseItem.files.filter(f => isClinicalPhotoFile(f) || isClinicalVideoFile(f));
+      if (mediaFiles.length === 0) {
+        if (isMounted) setResolvedMediaUrls({});
+        return;
+      }
+
+      const urlMap: Record<string, string> = {};
+      for (const file of mediaFiles) {
+        const isRemoteUrl = Boolean(file.downloadUrl && /^https?:\/\//i.test(file.downloadUrl));
+        if (isRemoteUrl) {
+          urlMap[file.id] = file.downloadUrl;
+          continue;
+        }
+
+        const cachedBlob =
+          (await getFileFromCache(file.id)) ||
+          (await getFileFromCache(`${caseItem.caseCode}_${file.name}`)) ||
+          (await getFileFromCache(file.name)) ||
+          (file.downloadUrl ? await getFileFromCache(file.downloadUrl) : null);
+
+        if (cachedBlob) {
+          const objUrl = URL.createObjectURL(cachedBlob);
+          createdObjUrls.push(objUrl);
+          urlMap[file.id] = objUrl;
+        } else if (file.downloadUrl && file.downloadUrl !== '#') {
+          urlMap[file.id] = file.downloadUrl;
+        }
+      }
+
+      if (isMounted) {
+        setResolvedMediaUrls(urlMap);
+      }
+    };
+
+    resolveClinicalMedia();
+
+    return () => {
+      isMounted = false;
+      createdObjUrls.forEach(u => URL.revokeObjectURL(u));
+    };
+  }, [caseItem?.id, caseItem?.caseCode, caseItem?.files]);
 
   // Resolver vídeo a partir do cache IndexedDB caso necessário ou usar a URL do Firebase Storage
   useEffect(() => {
@@ -123,19 +196,27 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
     };
   }, [caseItem?.clinicalPreviewVideoUrl, caseItem?.clinicalPreviewVideoName, caseItem?.caseCode]);
 
-  // Fechar com tecla ESC
+  // Fechar lightbox ou modal com tecla ESC
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (lightboxPhotoIndex !== null) {
+          setLightboxPhotoIndex(null);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, lightboxPhotoIndex]);
 
   if (!isOpen || !caseItem) return null;
+
+  const clinicalPhotos = caseItem.files.filter(isClinicalPhotoFile);
+  const clinicalVideos = caseItem.files.filter(isClinicalVideoFile);
+  const hasClinicalMedia = clinicalPhotos.length > 0 || clinicalVideos.length > 0;
 
   const isPaid =
     caseItem.status === 'APPROVED_PAID' ||
@@ -552,12 +633,20 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                 <div className="p-4 sm:p-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {caseItem.files.map((file) => {
+                      const isPhoto = isClinicalPhotoFile(file);
+                      const isClinicalVid = isClinicalVideoFile(file);
                       const isDicom = file.type === 'TOMOGRAPHY' || file.name.toLowerCase().endsWith('.dcm') || file.name.toLowerCase().includes('dcm') || file.name.toLowerCase().includes('tomo');
                       const isStl = file.type === 'SCAN_PRE' || file.type === 'SCAN_OPP' || file.name.toLowerCase().endsWith('.stl') || file.name.toLowerCase().endsWith('.ply');
 
                       let categoryLabel = 'Arquivo Clínico';
                       let badgeColor = 'text-slate-600 border-slate-200 bg-slate-50';
-                      if (isDicom) {
+                      if (isPhoto) {
+                        categoryLabel = 'Foto Clínica';
+                        badgeColor = 'text-emerald-700 border-emerald-200 bg-emerald-50';
+                      } else if (isClinicalVid) {
+                        categoryLabel = 'Vídeo Clínico';
+                        badgeColor = 'text-indigo-700 border-indigo-200 bg-indigo-50';
+                      } else if (isDicom) {
                         categoryLabel = 'Tomografia Cone Beam (DICOM)';
                         badgeColor = 'text-blue-700 border-blue-200 bg-blue-50';
                       } else if (isStl) {
@@ -575,13 +664,27 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                         >
                           <div className="flex items-center space-x-3 min-w-0">
                             <div className={`p-3 rounded-xl shrink-0 ${
-                              isDicom 
+                              isPhoto
+                                ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                : isClinicalVid
+                                ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
+                                : isDicom 
                                 ? 'bg-blue-50 text-blue-600 border border-blue-200' 
                                 : isStl 
                                 ? 'bg-purple-50 text-purple-600 border border-purple-200' 
                                 : 'bg-cyan-50 text-cyan-600 border border-cyan-200'
                             }`}>
-                              {isDicom ? <Scan className="w-5 h-5" /> : isStl ? <FileCode className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
+                              {isPhoto ? (
+                                <ImageIcon className="w-5 h-5" />
+                              ) : isClinicalVid ? (
+                                <Video className="w-5 h-5" />
+                              ) : isDicom ? (
+                                <Scan className="w-5 h-5" />
+                              ) : isStl ? (
+                                <FileCode className="w-5 h-5" />
+                              ) : (
+                                <FileText className="w-5 h-5" />
+                              )}
                             </div>
 
                             <div className="truncate">
@@ -623,6 +726,165 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                 </div>
               </div>
             ) : null}
+
+            {/* 📸 GALERIA DE FOTOS & VÍDEOS CLÍNICOS ENVIADOS PELO DENTISTA */}
+            {hasClinicalMedia && (
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2.5">
+                    <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600">
+                      <Camera className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 font-sans">
+                        Fotos &amp; Vídeos Clínicos do Paciente
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-sans">
+                        Mídias anexadas pelo dentista solicitante para auxiliar na análise clínica
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    {clinicalPhotos.length > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {clinicalPhotos.length} {clinicalPhotos.length === 1 ? 'Foto' : 'Fotos'}
+                      </span>
+                    )}
+                    {clinicalVideos.length > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {clinicalVideos.length} {clinicalVideos.length === 1 ? 'Vídeo' : 'Vídeos'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-5">
+                  {/* Grade de Fotos Clínicas */}
+                  {clinicalPhotos.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-700">
+                        <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Fotos Clínicas (clique para ampliar)</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {clinicalPhotos.map((photo, index) => {
+                          const src = resolvedMediaUrls[photo.id] || photo.downloadUrl;
+                          return (
+                            <div
+                              key={photo.id}
+                              className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden group hover:border-emerald-400 hover:shadow-sm transition-all flex flex-col"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setLightboxPhotoIndex(index)}
+                                className="relative h-32 sm:h-36 bg-slate-900 w-full overflow-hidden cursor-pointer block"
+                                title={`Ampliar ${photo.name}`}
+                              >
+                                {src && src !== '#' ? (
+                                  <img
+                                    src={src}
+                                    alt={photo.name}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                    <ImageIcon className="w-8 h-8" />
+                                  </div>
+                                )}
+                                <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/35 transition-colors flex items-center justify-center">
+                                  <span className="opacity-0 group-hover:opacity-100 transition-opacity px-2.5 py-1 rounded-lg bg-white/95 text-slate-900 text-[11px] font-bold flex items-center space-x-1 shadow-sm">
+                                    <Maximize2 className="w-3 h-3 text-emerald-600" />
+                                    <span>Ampliar</span>
+                                  </span>
+                                </div>
+                              </button>
+                              <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-white border-t border-slate-100">
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-medium text-slate-800 truncate" title={photo.name}>
+                                    {photo.name}
+                                  </p>
+                                  <span className="text-[10px] text-slate-400 font-mono">{photo.size}</span>
+                                </div>
+                                {src && src !== '#' && (
+                                  <a
+                                    href={src}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={photo.name}
+                                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-600 transition-colors shrink-0"
+                                    title="Baixar foto"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Grade de Vídeos Clínicos */}
+                  {clinicalVideos.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-700">
+                        <Video className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Vídeos Clínicos</span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {clinicalVideos.map((videoFile) => {
+                          const src = resolvedMediaUrls[videoFile.id] || videoFile.downloadUrl;
+                          return (
+                            <div
+                              key={videoFile.id}
+                              className="rounded-xl border border-slate-200 bg-slate-950 overflow-hidden shadow-xs flex flex-col"
+                            >
+                              {src && src !== '#' ? (
+                                <video
+                                  src={src}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full aspect-video max-h-64 bg-black"
+                                />
+                              ) : (
+                                <div className="w-full aspect-video max-h-64 flex items-center justify-center text-slate-400 bg-slate-900">
+                                  <Video className="w-10 h-10" />
+                                </div>
+                              )}
+                              <div className="px-3 py-2.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-slate-800 truncate" title={videoFile.name}>
+                                    {videoFile.name}
+                                  </p>
+                                  <span className="text-[10px] text-slate-500 font-mono">
+                                    Vídeo Clínico • {videoFile.size}
+                                  </span>
+                                </div>
+                                {src && src !== '#' && (
+                                  <a
+                                    href={src}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={videoFile.name}
+                                    className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white border border-indigo-200 text-indigo-700 text-[11px] font-semibold transition-colors flex items-center space-x-1 shrink-0"
+                                    title="Baixar vídeo"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>Baixar</span>
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Grid com Informações Técnicas e Arquivos */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -738,6 +1000,8 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                     // O arquivo só é bloqueado para o CLIENTE antes do pagamento; o ADMIN sempre pode baixar
                     const isFileLocked = userType === 'CLIENT' && !isPaid && file.isLocked;
                     const lowerName = file.name.toLowerCase();
+                    const isPhoto = isClinicalPhotoFile(file);
+                    const isClinicalVid = isClinicalVideoFile(file);
                     const isDicom = file.type === 'TOMOGRAPHY' || lowerName.endsWith('.dcm') || lowerName.includes('dicom') || lowerName.includes('tomo');
                     const isPdf = file.type === 'REPORT_PDF' || lowerName.endsWith('.pdf');
                     const isZip = lowerName.endsWith('.zip') || lowerName.endsWith('.rar') || lowerName.endsWith('.7z');
@@ -745,6 +1009,8 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
 
                     let categoryLabel = 'Arquivo Clínico';
                     if (file.type === 'GUIDE_STL' || lowerName.includes('guia')) categoryLabel = 'Guia Cirúrgica (STL)';
+                    else if (isPhoto) categoryLabel = 'Foto Clínica';
+                    else if (isClinicalVid) categoryLabel = 'Vídeo Clínico';
                     else if (isPdf) categoryLabel = 'Relatório Cirúrgico (PDF)';
                     else if (isDicom) categoryLabel = 'Tomografia (DICOM)';
                     else if (isZip) categoryLabel = 'Arquivo Compactado (.ZIP)';
@@ -763,6 +1029,10 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                           <div className={`p-2 rounded-lg shrink-0 ${
                             isFileLocked 
                               ? 'bg-amber-50 text-amber-600 border border-amber-200' 
+                              : isPhoto
+                              ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                              : isClinicalVid
+                              ? 'bg-indigo-50 text-indigo-600 border border-indigo-200'
                               : isDicom 
                               ? 'bg-blue-50 text-blue-600 border border-blue-200'
                               : isZip
@@ -773,6 +1043,10 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
                           }`}>
                             {isFileLocked ? (
                               <Lock className="w-4 h-4" />
+                            ) : isPhoto ? (
+                              <ImageIcon className="w-4 h-4 text-emerald-600" />
+                            ) : isClinicalVid ? (
+                              <Video className="w-4 h-4 text-indigo-600" />
                             ) : isDicom ? (
                               <Layers className="w-4 h-4 text-blue-600" />
                             ) : isZip ? (
@@ -953,6 +1227,89 @@ export const CaseDetailsModal: React.FC<CaseDetailsModalProps> = ({
         caseItem={caseItem}
         onPaymentSuccess={onPaymentSuccess}
       />
+
+      {/* Lightbox para Ampliar Fotos Clínicas */}
+      {lightboxPhotoIndex !== null && clinicalPhotos[lightboxPhotoIndex] && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-8"
+          onClick={() => setLightboxPhotoIndex(null)}
+        >
+          <div
+            className="w-full max-w-5xl flex items-center justify-between text-white mb-3 gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold truncate">
+                {clinicalPhotos[lightboxPhotoIndex].name}
+              </p>
+              <p className="text-[11px] text-slate-300 font-mono">
+                Foto {lightboxPhotoIndex + 1} de {clinicalPhotos.length} • {clinicalPhotos[lightboxPhotoIndex].size}
+              </p>
+            </div>
+            <div className="flex items-center space-x-2 shrink-0">
+              <a
+                href={resolvedMediaUrls[clinicalPhotos[lightboxPhotoIndex].id] || clinicalPhotos[lightboxPhotoIndex].downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={clinicalPhotos[lightboxPhotoIndex].name}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white flex items-center space-x-1.5 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setLightboxPhotoIndex(null)}
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                title="Fechar visualização"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="relative w-full max-w-5xl flex-1 min-h-0 flex items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {clinicalPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxPhotoIndex((prev) =>
+                    prev === null ? 0 : (prev - 1 + clinicalPhotos.length) % clinicalPhotos.length
+                  )
+                }
+                className="absolute left-2 sm:left-4 p-2.5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white border border-white/20 transition-colors cursor-pointer z-10"
+                title="Foto anterior"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+
+            <img
+              src={resolvedMediaUrls[clinicalPhotos[lightboxPhotoIndex].id] || clinicalPhotos[lightboxPhotoIndex].downloadUrl}
+              alt={clinicalPhotos[lightboxPhotoIndex].name}
+              className="max-w-full max-h-[78vh] rounded-2xl object-contain shadow-2xl border border-white/10 bg-black"
+            />
+
+            {clinicalPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxPhotoIndex((prev) =>
+                    prev === null ? 0 : (prev + 1) % clinicalPhotos.length
+                  )
+                }
+                className="absolute right-2 sm:right-4 p-2.5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white border border-white/20 transition-colors cursor-pointer z-10"
+                title="Próxima foto"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 };

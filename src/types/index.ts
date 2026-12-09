@@ -47,7 +47,17 @@ export interface ImplantSite {
 export interface CaseFile {
   id: string;
   name: string;
-  type: 'SCAN_PRE' | 'SCAN_OPP' | 'BITE' | 'TOMOGRAPHY' | 'GUIDE_STL' | 'REPORT_PDF' | 'PLANNING_VIDEO' | 'OTHER';
+  type:
+    | 'SCAN_PRE'
+    | 'SCAN_OPP'
+    | 'BITE'
+    | 'TOMOGRAPHY'
+    | 'GUIDE_STL'
+    | 'REPORT_PDF'
+    | 'PLANNING_VIDEO'
+    | 'CLINICAL_PHOTO'
+    | 'CLINICAL_VIDEO'
+    | 'OTHER';
   size: string;
   uploadedAt: string;
   downloadUrl: string;
